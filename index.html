@@ -112,7 +112,7 @@ function connect(){
  const ch=sbc.channel('quarto-isometrico',{config:{presence:{key:myId}}});
  const st={};
  ch.on('presence',{event:'sync'},()=>{
-  onPeers({peers:Object.entries(ch.presenceState()).filter(([k])=>k!==myId).map(([k,a])=>({peer:k,presence:a[a.length-1],sameTab:false}))});
+  onPeers({peers:Object.entries(ch.presenceState()).filter(([k])=>k!==myId).map(([k,a])=>({peer:k,presence:a.reduce((m,x)=>(+x.t||0)>=(+m.t||0)?x:m,a[0]),sameTab:false}))});
  }).subscribe((s,err)=>{
   if(s==='SUBSCRIBED'){
    room={presence:patch=>{Object.keys(patch).forEach(k=>patch[k]===null?delete st[k]:(st[k]=patch[k]));return ch.track(st);}};
