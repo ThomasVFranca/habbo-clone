@@ -119,7 +119,7 @@ function connect(){
   }else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT'||s==='CLOSED'){room=null;status();}
  });
 }
-connect();
+try{connect();}catch(e){console.error(e);room=null;status();}
 
 // ---------- caminho e cliques ----------
 function bfs(a,b){
