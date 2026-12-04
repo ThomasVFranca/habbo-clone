@@ -103,8 +103,8 @@ function onPeers(ch){
  Object.keys(remotes).forEach(k=>{if(!seen[k])delete remotes[k];});
  status();
 }
-const SUPABASE_URL='COLE_AQUI_A_URL_DO_PROJETO';
-const SUPABASE_KEY='COLE_AQUI_A_ANON_KEY';
+const SUPABASE_URL='sb_publishable_xki22YX537dGxmjApo0q_Q_4Ft4OoYm';
+const SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpwZXFucXpubmh3Y3p0Ymt0bGdiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzMDQzODgsImV4cCI6MjExMTg4MDM4OH0.QHqfZ0QsqwR83wOwk83PnQOZafnKRYX92oNHrZonoDQ';
 function connect(){
  if(!window.supabase){why='biblioteca do Supabase não carregou';status();return;}
  if(SUPABASE_URL.startsWith('COLE')){why='URL e chave não configuradas';status();return;}
