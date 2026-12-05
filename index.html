@@ -103,15 +103,23 @@ let hover=null,mark=null,room=null,inGame=false,why='';
 
 // ---------- registro de entradas ----------
 const logs=[];
+let sb=null,onlineSS=null;
+const sidOf=(q,k)=>q&&typeof q.ss==='string'&&q.ss.length===36?q.ss:k;
 const fmtT=t=>new Date(t).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'medium'});
 function fmtD(ms){
  const s=Math.max(0,Math.floor(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60,p=n=>String(n).padStart(2,'0');
  return h?h+'h '+p(m)+'m '+p(r)+'s':m?m+'m '+p(r)+'s':r+'s';
 }
 function logJoin(id,name,t0){
- if(logs.some(e=>e.id===id&&e.t1==null))return;
+ const ex=logs.find(e=>e.id===id);
+ if(ex){if(ex.t1!=null){ex.t1=null;ex.ap=false;}renderLog();return;}
  logs.push({id,name:String(name).slice(0,14),t0:Number.isFinite(t0)&&t0<=Date.now()+60000?t0:Date.now(),t1:null});
- if(logs.length>50)logs.shift();
+ trimLogs();renderLog();
+}
+function trimLogs(){logs.sort((a,b)=>a.t0-b.t0);if(logs.length>50)logs.splice(0,logs.length-50);}
+function reconcile(){
+ if(!onlineSS)return;
+ logs.forEach(e=>{if(e.db&&e.t1==null&&e.id!==me.ss&&!onlineSS.has(e.id)){e.t1=Date.now();e.ap=true;}});
  renderLog();
 }
 function logLeave(id){logs.forEach(e=>{if(e.id===id&&e.t1==null)e.t1=Date.now();});renderLog();}
@@ -120,9 +128,9 @@ function renderLog(){
  if(!logs.length){const li=document.createElement('li');li.textContent='Ninguém entrou ainda.';ul.appendChild(li);return;}
  logs.slice().reverse().forEach(e=>{
   const li=document.createElement('li'),a=document.createElement('b'),b=document.createElement('div'),c=document.createElement('div');
-  a.textContent=e.name+(e.id==='me'?' (você)':'');
+  a.textContent=e.name+(e.id===me.ss?' (você)':'');
   b.textContent='Entrou: '+fmtT(e.t0);
-  c.textContent=e.t1==null?'Online há '+fmtD(Date.now()-e.t0):'Saiu após '+fmtD(e.t1-e.t0);
+  c.textContent=e.t1==null?'Online há '+fmtD(Date.now()-e.t0):(e.ap?'Ficou cerca de ':'Saiu após ')+fmtD(e.t1-e.t0);
   li.append(a,b,c);ul.appendChild(li);
  });
  ul.scrollTop=top;
@@ -133,16 +141,27 @@ setInterval(()=>{if(inGame&&!$('log').classList.contains('min'))renderLog();},10
 renderLog();
 
 // ---------- histórico do chat ----------
-function addMsg(name,color,text,mine){
- const ul=$('histl'),empty=ul.querySelector('.empty');if(empty)empty.remove();
- const near=ul.scrollHeight-ul.scrollTop-ul.clientHeight<40;
- const li=document.createElement('li'),h=document.createElement('div'),b=document.createElement('b'),tm=document.createElement('span'),m=document.createElement('div');
- b.textContent=name;b.style.color=mine?'#ffe08a':(COLORS.includes(color)?color:'#fff');
- tm.textContent=' '+new Date().toLocaleTimeString('pt-BR');
- m.textContent=text;
- h.append(b,tm);li.append(h,m);ul.appendChild(li);
- while(ul.children.length>100)ul.firstChild.remove();
- if(near||mine)ul.scrollTop=ul.scrollHeight;
+const msgs=[],msgKeys=new Set();
+function addMsg(name,color,text,mine,key,t,quiet){
+ if(key){if(msgKeys.has(key))return;msgKeys.add(key);}
+ msgs.push({t:Number.isFinite(t)?t:Date.now(),name:String(name).slice(0,14),color,text:String(text).slice(0,60),mine:!!mine});
+ msgs.sort((x,y)=>x.t-y.t);
+ if(msgs.length>100)msgs.splice(0,msgs.length-100);
+ if(!quiet)renderMsgs(mine);
+}
+function renderMsgs(force){
+ const ul=$('histl'),near=ul.scrollHeight-ul.scrollTop-ul.clientHeight<40;
+ ul.textContent='';
+ if(!msgs.length){const li=document.createElement('li');li.className='empty';li.textContent='Nenhuma mensagem ainda.';ul.appendChild(li);return;}
+ const today=new Date().toDateString();
+ msgs.forEach(m=>{
+  const li=document.createElement('li'),h=document.createElement('div'),b=document.createElement('b'),tm=document.createElement('span'),x=document.createElement('div'),d=new Date(m.t);
+  b.textContent=m.name;b.style.color=m.mine?'#ffe08a':(COLORS.includes(m.color)?m.color:'#fff');
+  tm.textContent=' '+(d.toDateString()===today?d.toLocaleTimeString('pt-BR'):d.toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}));
+  x.textContent=m.text;
+  h.append(b,tm);li.append(h,x);ul.appendChild(li);
+ });
+ if(near||force)ul.scrollTop=ul.scrollHeight;
 }
 $('histh').onclick=()=>$('hist').classList.toggle('min');
 if(innerWidth<700)$('hist').classList.add('min');
@@ -150,7 +169,7 @@ if(innerWidth<700)$('hist').classList.add('min');
 // ---------- sala online (Presence = quem está online; Broadcast = movimento e chat) ----------
 function push(extra){
  if(!room||!inGame)return;
- room.send(Object.assign({x:+me.px.toFixed(2),y:+me.py.toFixed(2),p:me.path.flatMap(t=>[t.x,t.y]),r:me.r,l:lookArr(me)},extra||{}));
+ room.send(Object.assign({x:+me.px.toFixed(2),y:+me.py.toFixed(2),p:me.path.flatMap(t=>[t.x,t.y]),r:me.r,l:lookArr(me),ss:me.ss},extra||{}));
 }
 const cl=(v,d)=>Number.isFinite(v)?Math.max(0,Math.min(N-1,v)):d;
 function parsePath(a){
@@ -170,7 +189,7 @@ function onState(q){
  if(q.r!==r.r){r.r=q.r;const p=parsePath(q.p);if(p.length)r.path=p;}
  if(typeof q.s==='string'&&q.sid!==r.sid){
   r.sid=q.sid;
-  if(Date.now()-(+q.st||0)<6000){const tx=q.s.slice(0,60);r.say={text:tx,until:performance.now()+6000};addMsg(r.name||'Jogador',r.color,tx,false);}
+  if(Date.now()-(+q.st||0)<6000){const tx=q.s.slice(0,60);r.say={text:tx,until:performance.now()+6000};addMsg(r.name||'Jogador',r.color,tx,false,typeof q.ss==='string'?q.ss+':'+q.sid:null);}
  }
 }
 function status(){
@@ -183,39 +202,40 @@ function connect(){
  if(!window.supabase){why='biblioteca do Supabase não carregou';status();return;}
  if(SUPABASE_URL.startsWith('COLE')){why='URL e chave não configuradas';status();return;}
  const myId=crypto.randomUUID(),sbc=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+ sb=sbc;
  const ch=sbc.channel('quarto-isometrico',{config:{presence:{key:myId},broadcast:{self:false}}});
  const safe=p=>Promise.resolve(p).catch(()=>{});
  ch.on('presence',{event:'sync'},()=>{
-  const seen={};
+  const seen={},on=new Set();
   Object.entries(ch.presenceState()).forEach(([k,a])=>{
    if(k===myId)return;
    const q=a[a.length-1];if(!q||typeof q.n!=='string')return;
    const r=remotes[k]||(remotes[k]=newRemote());
-   r.name=q.n.slice(0,14);if(!r.looked)r.color=COLORS.includes(q.c)?q.c:COLORS[0];seen[k]=1;
+   r.name=q.n.slice(0,14);if(!r.looked)r.color=COLORS.includes(q.c)?q.c:COLORS[0];seen[k]=1;if(typeof q.ss==='string')on.add(q.ss);
   });
   Object.keys(remotes).forEach(k=>{if(remotes[k].name&&!seen[k])delete remotes[k];});
-  status();
+  onlineSS=on;reconcile();status();
  }).on('presence',{event:'join'},({key,newPresences})=>{
   if(key===myId)return;
   const q=newPresences&&newPresences[0];
-  if(q&&typeof q.n==='string')logJoin(key,q.n,+q.t0);
+  if(q&&typeof q.n==='string')logJoin(sidOf(q,key),q.n,+q.t0);
   if(inGame)setTimeout(push,700);
- }).on('presence',{event:'leave'},({key})=>{
-  if(key!==myId)logLeave(key);
+ }).on('presence',{event:'leave'},({key,leftPresences})=>{
+  if(key!==myId)logLeave(sidOf(leftPresences&&leftPresences[0],key));
  }).on('broadcast',{event:'state'},({payload})=>{
   if(payload&&payload.id!==myId)onState(payload);
  }).subscribe((s,err)=>{
   if(s==='SUBSCRIBED'){
    why='';
    room={
-    join:()=>safe(ch.track({n:me.name,c:me.color,t0:me.t0})),
+    join:()=>safe(ch.track({n:me.name,c:me.color,t0:me.t0,ss:me.ss})),
     leave:()=>safe(ch.untrack()),
     send:p=>safe(ch.send({type:'broadcast',event:'state',payload:Object.assign({id:myId},p)}))
    };
    if(inGame){room.join();push();}
    status();
   }else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT'||s==='CLOSED'){
-   room=null;why=s+(err&&err.message?': '+err.message:'');logs.forEach(e=>{if(e.id!=='me'&&e.t1==null)e.t1=Date.now();});renderLog();status();
+   room=null;why=s+(err&&err.message?': '+err.message:'');logs.forEach(e=>{if(e.id!==me.ss&&e.t1==null)e.t1=Date.now();});renderLog();status();
   }
  });
 }
@@ -266,8 +286,8 @@ const inp=$('msg');
 function send(){
  const t=inp.value.trim();if(!t)return;
  me.say={text:t,until:performance.now()+6000};inp.value='';
- addMsg(me.name,me.color,t,true);
- const id=++me.sid;push({s:t,sid:id,st:Date.now()});
+ const id=++me.sid;addMsg(me.name,me.color,t,true,me.ss+':'+id);
+ push({s:t,sid:id,st:Date.now()});dbMsg(t,id);
 }
 $('send').addEventListener('click',send);
 inp.addEventListener('keydown',e=>{if(e.key==='Enter')send();});
@@ -363,6 +383,33 @@ function draw(){
  players.forEach(bubble);
 }
 
+// ---------- banco de dados (histórico permanente) ----------
+const dbq=p=>Promise.resolve(p).then(r=>{if(r&&r.error)console.warn('Supabase:',r.error.message);return r||{};}).catch(e=>{console.warn(e);return {};});
+function dbEnter(){if(sb)dbq(sb.from('entradas').insert({sessao:me.ss,segredo:me.seg,apelido:me.name}));}
+function dbLeave(){if(sb)dbq(sb.rpc('registrar_saida',{p_sessao:me.ss,p_segredo:me.seg}));}
+function dbMsg(text,seq){if(sb)dbq(sb.from('mensagens').insert({sessao:me.ss,seq,apelido:me.name,cor:Math.max(0,COLORS.indexOf(me.color)),texto:text}));}
+async function loadHistory(){
+ if(!sb)return;
+ const[e,m]=await Promise.all([
+  dbq(sb.from('entradas').select('sessao,apelido,entrou_em,saiu_em,ultimo_sinal').order('entrou_em',{ascending:false}).limit(40)),
+  dbq(sb.from('mensagens').select('sessao,seq,apelido,cor,texto,criado_em').order('criado_em',{ascending:false}).limit(50))
+ ]);
+ (e.data||[]).forEach(r=>{
+  if(logs.some(x=>x.id===r.sessao))return;
+  const t0=Date.parse(r.entrou_em);let t1=r.saiu_em?Date.parse(r.saiu_em):null,ap=false;
+  if(t1==null){const sig=Date.parse(r.ultimo_sinal||r.entrou_em);if(Date.now()-sig>150000){t1=sig;ap=true;}}
+  logs.push({id:r.sessao,name:String(r.apelido).slice(0,14),t0,t1,ap,db:true});
+ });
+ trimLogs();
+ (m.data||[]).forEach(r=>addMsg(r.apelido,COLORS[r.cor]||COLORS[0],r.texto,false,r.sessao+':'+r.seq,Date.parse(r.criado_em),true));
+ renderMsgs();reconcile();renderLog();
+}
+setInterval(()=>{if(sb&&inGame)dbq(sb.rpc('registrar_sinal',{p_sessao:me.ss,p_segredo:me.seg}));},60000);
+addEventListener('pagehide',e=>{
+ if(e.persisted||!inGame||!me.ss)return;
+ try{fetch(SUPABASE_URL+'/rest/v1/rpc/registrar_saida',{method:'POST',keepalive:true,headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_sessao:me.ss,p_segredo:me.seg})}).catch(()=>{});}catch(_){}
+});
+
 // ---------- menu do personagem (inventário e visual) ----------
 const menu=$('menu'),mbody=$('mbody');
 let mtab=null,pv=null;
@@ -437,10 +484,10 @@ function enter(){
  Object.assign(me,{name:n,color:chosen,x:4,y:4,px:4,py:4,path:[],say:null});mark=null;
  store('nick',n);store('color',chosen);
  inGame=true;$('login').hidden=true;$('game').hidden=false;inp.focus();
- me.t0=Date.now();logJoin('me',n,me.t0);me.r++;if(room)room.join();push();status();
+ me.t0=Date.now();me.ss=crypto.randomUUID();me.seg=crypto.randomUUID();logJoin(me.ss,n,me.t0);dbEnter();loadHistory();me.r++;if(room)room.join();push();status();
 }
 function leave(){
- logLeave('me');closeMenu();if(room)room.leave();
+ logLeave(me.ss);dbLeave();closeMenu();if(room)room.leave();
  inGame=false;$('game').hidden=true;$('login').hidden=false;$('nick').focus();
 }
 $('enter').onclick=enter;$('out').onclick=leave;

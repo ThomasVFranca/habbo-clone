@@ -1,30 +1,48 @@
-# Quarto Isométrico (multijogador)
+# Quarto Isométrico
 
-Site estático (um único `index.html`) + Supabase Realtime para os jogadores se verem.
+Jogo 2D isométrico multijogador (estilo Habbo Hotel). Site estático em um único `index.html`, com Supabase para o tempo real e para o histórico permanente.
 
-## 1. Criar o projeto no Supabase (grátis)
-1. Entre em supabase.com e crie um projeto novo.
-2. Vá em Project Settings > API e copie a **Project URL** e a chave **anon public**.
-3. Não precisa criar tabelas. O Realtime já vem ativo.
-4. Abra o `index.html`, procure `COLE_AQUI` e cole os dois valores.
-
-A chave anon é pública por design, pode ficar no código do site.
-
-## 2. Publicar na Vercel
-Opção A, pelo GitHub (recomendada):
-1. Crie um repositório e suba esta pasta (`index.html` e este README).
-2. Em vercel.com/new, importe o repositório e clique em Deploy (sem configurar nada).
-
-Opção B, pelo terminal:
+## Estrutura
 ```
-npm i -g vercel
-cd quarto-vercel
-vercel --prod
+index.html                                        o jogo
+supabase/config.toml                              configuração mínima do Supabase
+supabase/migrations/20261205120000_historico.sql  tabelas do histórico (entradas e chat)
 ```
 
-## 3. Testar com 2 pessoas
-Abra a URL da Vercel em dois dispositivos (ou uma aba normal e uma anônima), entre com apelidos diferentes e clique no chão. Cada um deve ver o outro andando e falando. O contador embaixo do quarto mostra "Sala online: 2 jogadores".
+## 1. Criar as tabelas do histórico (uma vez)
 
-## Observações
-- Se o contador mostrar "Sem conexão com a sala online", confira a URL e a chave coladas.
-- O canal é público: qualquer pessoa com o link entra no quarto. Para um jogo aberto, o próximo passo é limitar abuso (por exemplo, moderação e limite de mensagens).
+Opção A, pelo painel (mais simples):
+1. No painel do Supabase, abra **SQL Editor** e clique em **New query**.
+2. Cole todo o conteúdo de `supabase/migrations/20261205120000_historico.sql` e clique em **Run**.
+3. Em **Table Editor** devem aparecer as tabelas `entradas` e `mensagens`.
+
+Opção B, pelo terminal (Supabase CLI):
+```
+npx supabase login
+npx supabase link --project-ref SEU_PROJECT_REF
+npx supabase db push
+```
+O `SEU_PROJECT_REF` é o trecho da Project URL antes de `.supabase.co`.
+
+O SQL pode ser executado mais de uma vez sem dar erro.
+
+## 2. Ligar ao GitHub
+```
+git add .
+git commit -m "Histórico permanente no Supabase"
+git push
+```
+A Vercel publica sozinha a cada push.
+
+Opcional: para o Supabase aplicar as migrações sozinho a cada merge na `main`, abra **Project Settings > Integrations > GitHub**, clique em **Authorize GitHub**, escolha o repositório, deixe o campo **Working directory** como `.` e marque **Deploy to production**.
+
+## O que fica salvo
+- `entradas`: quem entrou, quando, quando saiu e o último sinal de vida (a página avisa a cada minuto que ainda está aberta).
+- `mensagens`: apelido, cor, texto e horário de cada mensagem do chat.
+
+O navegador só consegue ler e inserir. Não consegue alterar nem apagar registros. A saída de uma sessão só é gravada por quem tem o segredo daquela sessão.
+
+## Limites
+- Qualquer pessoa com o link do jogo pode ler o histórico e escrever nele, porque não há login com senha.
+- Os apelidos não são verificados: alguém pode usar o nome de outra pessoa.
+- Há um limite simples de 1 mensagem por segundo por sessão, mas isso não impede abuso de quem cria sessões novas o tempo todo.
