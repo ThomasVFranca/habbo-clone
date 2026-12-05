@@ -26,6 +26,22 @@ canvas{width:100%;max-width:640px;height:auto;touch-action:manipulation;cursor:p
 #err{color:#e0553f;font-size:.8rem;min-height:1em}
 #game{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%}
 .out{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;font:inherit;font-size:.85rem}
+#log{position:fixed;right:8px;top:calc(8px + env(safe-area-inset-top,0px));width:230px;max-width:60vw;background:rgba(20,25,34,.88);color:#e6eaf2;border-radius:10px;font-size:.72rem;z-index:5;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+#logh{padding:7px 10px;font-weight:600;cursor:pointer;user-select:none}
+#logh::after{content:' ▾'}
+#log.min #logh::after{content:' ▸'}
+#logl{list-style:none;margin:0;padding:0 10px 6px;max-height:42vh;overflow:auto}
+#log.min #logl{display:none}
+#logl li{padding:5px 0;border-top:1px solid rgba(255,255,255,.12);line-height:1.35}
+#logl b{color:#ffe08a}
+#hist{position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top,0px));width:230px;max-width:60vw;background:rgba(20,25,34,.88);color:#e6eaf2;border-radius:10px;font-size:.72rem;z-index:5;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+#histh{padding:7px 10px;font-weight:600;cursor:pointer;user-select:none}
+#histh::after{content:' ▾'}
+#hist.min #histh::after{content:' ▸'}
+#histl{list-style:none;margin:0;padding:0 10px 6px;max-height:60vh;overflow:auto}
+#hist.min #histl{display:none}
+#histl li{padding:5px 0;border-top:1px solid rgba(255,255,255,.12);line-height:1.35;overflow-wrap:anywhere}
+#histl span{color:#9aa5b8}
 </style>
 </head>
 <body>
@@ -42,6 +58,8 @@ canvas{width:100%;max-width:640px;height:auto;touch-action:manipulation;cursor:p
 </div>
 </section>
 <div id="game" hidden>
+<div id="log"><div id="logh">Registro de entradas</div><ul id="logl"></ul></div>
+<div id="hist"><div id="histh">Histórico do chat</div><ul id="histl"><li class="empty">Nenhuma mensagem ainda.</li></ul></div>
 <h1>Quarto Isométrico</h1>
 <canvas id="c" width="640" height="460"></canvas>
 <div class="chat"><input id="msg" type="text" maxlength="60" placeholder="Digite uma mensagem e tecle Enter…" autocomplete="off"><button id="send">Enviar</button></div>
@@ -67,6 +85,52 @@ const me=mk('',COLORS[0]);me.r=0;me.sid=0;
 const remotes={};
 let hover=null,mark=null,room=null,inGame=false,why='';
 
+// ---------- registro de entradas ----------
+const logs=[];
+const fmtT=t=>new Date(t).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'medium'});
+function fmtD(ms){
+ const s=Math.max(0,Math.floor(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60,p=n=>String(n).padStart(2,'0');
+ return h?h+'h '+p(m)+'m '+p(r)+'s':m?m+'m '+p(r)+'s':r+'s';
+}
+function logJoin(id,name,t0){
+ if(logs.some(e=>e.id===id&&e.t1==null))return;
+ logs.push({id,name:String(name).slice(0,14),t0:Number.isFinite(t0)&&t0<=Date.now()+60000?t0:Date.now(),t1:null});
+ if(logs.length>50)logs.shift();
+ renderLog();
+}
+function logLeave(id){logs.forEach(e=>{if(e.id===id&&e.t1==null)e.t1=Date.now();});renderLog();}
+function renderLog(){
+ const ul=$('logl'),top=ul.scrollTop;ul.textContent='';
+ if(!logs.length){const li=document.createElement('li');li.textContent='Ninguém entrou ainda.';ul.appendChild(li);return;}
+ logs.slice().reverse().forEach(e=>{
+  const li=document.createElement('li'),a=document.createElement('b'),b=document.createElement('div'),c=document.createElement('div');
+  a.textContent=e.name+(e.id==='me'?' (você)':'');
+  b.textContent='Entrou: '+fmtT(e.t0);
+  c.textContent=e.t1==null?'Online há '+fmtD(Date.now()-e.t0):'Saiu após '+fmtD(e.t1-e.t0);
+  li.append(a,b,c);ul.appendChild(li);
+ });
+ ul.scrollTop=top;
+}
+$('logh').onclick=()=>$('log').classList.toggle('min');
+if(innerWidth<700)$('log').classList.add('min');
+setInterval(()=>{if(inGame&&!$('log').classList.contains('min'))renderLog();},1000);
+renderLog();
+
+// ---------- histórico do chat ----------
+function addMsg(name,color,text,mine){
+ const ul=$('histl'),empty=ul.querySelector('.empty');if(empty)empty.remove();
+ const near=ul.scrollHeight-ul.scrollTop-ul.clientHeight<40;
+ const li=document.createElement('li'),h=document.createElement('div'),b=document.createElement('b'),tm=document.createElement('span'),m=document.createElement('div');
+ b.textContent=name;b.style.color=mine?'#ffe08a':(COLORS.includes(color)?color:'#fff');
+ tm.textContent=' '+new Date().toLocaleTimeString('pt-BR');
+ m.textContent=text;
+ h.append(b,tm);li.append(h,m);ul.appendChild(li);
+ while(ul.children.length>100)ul.firstChild.remove();
+ if(near||mine)ul.scrollTop=ul.scrollHeight;
+}
+$('histh').onclick=()=>$('hist').classList.toggle('min');
+if(innerWidth<700)$('hist').classList.add('min');
+
 // ---------- sala online (Presence = quem está online; Broadcast = movimento e chat) ----------
 function push(extra){
  if(!room||!inGame)return;
@@ -89,7 +153,7 @@ function onState(q){
  if(q.r!==r.r){r.r=q.r;const p=parsePath(q.p);if(p.length)r.path=p;}
  if(typeof q.s==='string'&&q.sid!==r.sid){
   r.sid=q.sid;
-  if(Date.now()-(+q.st||0)<6000)r.say={text:q.s.slice(0,60),until:performance.now()+6000};
+  if(Date.now()-(+q.st||0)<6000){const tx=q.s.slice(0,60);r.say={text:tx,until:performance.now()+6000};addMsg(r.name||'Jogador',r.color,tx,false);}
  }
 }
 function status(){
@@ -114,22 +178,27 @@ function connect(){
   });
   Object.keys(remotes).forEach(k=>{if(remotes[k].name&&!seen[k])delete remotes[k];});
   status();
- }).on('presence',{event:'join'},({key})=>{
-  if(key!==myId&&inGame)setTimeout(push,700);
+ }).on('presence',{event:'join'},({key,newPresences})=>{
+  if(key===myId)return;
+  const q=newPresences&&newPresences[0];
+  if(q&&typeof q.n==='string')logJoin(key,q.n,+q.t0);
+  if(inGame)setTimeout(push,700);
+ }).on('presence',{event:'leave'},({key})=>{
+  if(key!==myId)logLeave(key);
  }).on('broadcast',{event:'state'},({payload})=>{
   if(payload&&payload.id!==myId)onState(payload);
  }).subscribe((s,err)=>{
   if(s==='SUBSCRIBED'){
    why='';
    room={
-    join:()=>safe(ch.track({n:me.name,c:me.color})),
+    join:()=>safe(ch.track({n:me.name,c:me.color,t0:me.t0})),
     leave:()=>safe(ch.untrack()),
     send:p=>safe(ch.send({type:'broadcast',event:'state',payload:Object.assign({id:myId},p)}))
    };
    if(inGame){room.join();push();}
    status();
   }else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT'||s==='CLOSED'){
-   room=null;why=s+(err&&err.message?': '+err.message:'');status();
+   room=null;why=s+(err&&err.message?': '+err.message:'');logs.forEach(e=>{if(e.id!=='me'&&e.t1==null)e.t1=Date.now();});renderLog();status();
   }
  });
 }
@@ -178,6 +247,7 @@ const inp=$('msg');
 function send(){
  const t=inp.value.trim();if(!t)return;
  me.say={text:t,until:performance.now()+6000};inp.value='';
+ addMsg(me.name,me.color,t,true);
  const id=++me.sid;push({s:t,sid:id,st:Date.now()});
 }
 $('send').addEventListener('click',send);
@@ -262,10 +332,10 @@ function enter(){
  Object.assign(me,{name:n,color:chosen,x:4,y:4,px:4,py:4,path:[],say:null});mark=null;
  store('nick',n);store('color',chosen);
  inGame=true;$('login').hidden=true;$('game').hidden=false;inp.focus();
- me.r++;if(room)room.join();push();status();
+ me.t0=Date.now();logJoin('me',n,me.t0);me.r++;if(room)room.join();push();status();
 }
 function leave(){
- if(room)room.leave();
+ logLeave('me');if(room)room.leave();
  inGame=false;$('game').hidden=true;$('login').hidden=false;$('nick').focus();
 }
 $('enter').onclick=enter;$('out').onclick=leave;
