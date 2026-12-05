@@ -80,7 +80,7 @@ const furn=[
  {x:7,y:6,h:60,c:['#5fae6b','#468a52','#376f41']},
 ];
 const blocked=new Set(furn.map(f=>f.x+','+f.y));
-const mk=(name,color)=>({x:4,y:4,px:4,py:4,path:[],name,color,say:null});
+const mk=(name,color)=>({x:4,y:4,px:4,py:4,fx:1,fy:1,path:[],name,color,say:null});
 const me=mk('',COLORS[0]);me.r=0;me.sid=0;
 const remotes={};
 let hover=null,mark=null,room=null,inGame=false,why='';
@@ -273,10 +273,15 @@ function avatar(p){
  ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(x,y,15,7,0,0,7);ctx.fill();
  const sw=moving?Math.sin(performance.now()/90)*4:0;
  ctx.fillStyle='#2f3a66';ctx.fillRect(x-8+sw,y-16,6,16);ctx.fillRect(x+2-sw,y-16,6,16);
- ctx.fillStyle=p.color;ctx.fillRect(x-10,y-38+bob,20,24);
+ const ex=p.fx-p.fy,ey=p.fx+p.fy,side=ey===0,back=ey<0,o=Math.sign(ex)*2,bw=side?14:20;
+ ctx.fillStyle=p.color;ctx.fillRect(x-bw/2,y-38+bob,bw,24);
  ctx.fillStyle='#f3c9a0';ctx.beginPath();ctx.arc(x,y-46+bob,10,0,7);ctx.fill();
- ctx.fillStyle='#3b2a1e';ctx.beginPath();ctx.arc(x,y-50+bob,10,Math.PI,0);ctx.fill();
- ctx.fillStyle='#222';ctx.fillRect(x-4,y-47+bob,2,3);ctx.fillRect(x+3,y-47+bob,2,3);
+ ctx.fillStyle='#3b2a1e';ctx.beginPath();
+ if(back)ctx.arc(x,y-46+bob,10,0,7);else ctx.arc(x,y-50+bob,10,Math.PI,0);
+ ctx.fill();
+ ctx.fillStyle='#222';
+ if(side)ctx.fillRect(x+Math.sign(ex)*5-1,y-47+bob,2,3);
+ else if(!back){ctx.fillRect(x-4+o,y-47+bob,2,3);ctx.fillRect(x+3+o,y-47+bob,2,3);}
  ctx.font='bold 12px system-ui,sans-serif';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.6)';
  ctx.strokeText(p.name,x,y+16);ctx.fillStyle=p===me?'#ffe08a':'#fff';ctx.fillText(p.name,x,y+16);ctx.textAlign='start';
 }
@@ -299,6 +304,7 @@ function bubble(p){
 function stepP(p,dt){
  if(!p.path.length)return false;
  const t=p.path[0],dx=t.x-p.px,dy=t.y-p.py,d=Math.hypot(dx,dy),s=3.2*dt;
+ if(d>.05){p.fx=Math.abs(dx)>.02?Math.sign(dx):0;p.fy=Math.abs(dy)>.02?Math.sign(dy):0;}
  if(d<=s){p.px=t.x;p.py=t.y;p.path.shift();return !p.path.length;}
  p.px+=dx/d*s;p.py+=dy/d*s;return false;
 }
