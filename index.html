@@ -55,6 +55,24 @@ canvas{width:100%;max-width:640px;height:auto;touch-action:manipulation;cursor:p
 .itm{padding:8px 4px;border-radius:8px;border:2px solid transparent;background:rgba(255,255,255,.12);color:inherit;font:inherit;cursor:pointer}
 .itm.on{border-color:#ffe08a}
 #menu .sw.on{border-color:#fff}
+#game{padding-bottom:92px}
+#dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:4px;padding:6px;background:rgba(20,25,34,.94);border-radius:18px;box-shadow:0 4px 18px rgba(0,0,0,.45);z-index:8}
+#dock button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:66px;padding:6px 8px;border:0;border-radius:12px;background:transparent;color:#e6eaf2;font:inherit;font-size:.72rem;cursor:pointer}
+#dock button .ic{font-size:1.25rem;line-height:1}
+#dock button:hover,#dock button.on{background:rgba(255,255,255,.14)}
+#dpanel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom,0px));width:min(320px,calc(100vw - 24px));max-height:55vh;overflow:auto;box-sizing:border-box;background:rgba(20,25,34,.97);color:#e6eaf2;border-radius:14px;padding:12px;font-size:.8rem;z-index:8;box-shadow:0 4px 18px rgba(0,0,0,.45)}
+#dpanel h2{font-size:.95rem;margin:0 0 8px}
+.pn{font-weight:700;text-align:center;margin-bottom:8px;color:#ffe08a}
+.prow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-top:1px solid rgba(255,255,255,.12);overflow-wrap:anywhere}
+.pk{color:#9aa5b8}
+.dbtn{padding:8px 10px;border-radius:8px;border:0;background:#e0553f;color:#fff;font:inherit;cursor:pointer;margin-top:8px;width:100%}
+.dbtn.s{width:auto;margin-top:0}
+.frow{display:flex;gap:6px}
+.frow input{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid #5b6578;background:rgba(255,255,255,.08);color:inherit;font:inherit}
+.room{padding:8px;border-radius:10px;background:rgba(255,255,255,.08);margin-bottom:8px}
+.room.on{border:1px solid #ffe08a}
+.room.soon{opacity:.6}
+.xb{background:none;border:0;color:#9aa5b8;cursor:pointer;font:inherit}
 </style>
 </head>
 <body>
@@ -80,6 +98,8 @@ canvas{width:100%;max-width:640px;height:auto;touch-action:manipulation;cursor:p
 <p>Clique (ou toque) em um quadrado do chão para o avatar andar até lá. Clique no seu personagem para abrir o menu.</p>
 <p id="st">Conectando à sala online…</p>
 <button id="out" class="out">Sair</button>
+<nav id="dock" aria-label="Menu principal"><button data-d="perfil"><span class="ic">👤</span>Perfil</button><button data-d="quartos"><span class="ic">🚪</span>Quartos</button><button data-d="inv"><span class="ic">🎒</span>Inventário</button><button data-d="amigos"><span class="ic">👥</span>Amigos</button></nav>
+<div id="dpanel" hidden></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.109.0"></script>
 <script>
@@ -272,6 +292,7 @@ cv.addEventListener('pointerleave',()=>{hover=null});
 cv.addEventListener('pointerdown',e=>{
  if(hitMe(e)){menu.hidden?openMenu():closeMenu();return;}
  if(!menu.hidden)closeMenu();
+ if(dtab)closeDock();
  const t=tileAt(e);if(!t||blocked.has(t.x+','+t.y))return;
  const moving=me.path.length>0;
  const start=moving?me.path[0]:{x:Math.round(me.px),y:Math.round(me.py)};
@@ -471,6 +492,84 @@ $('mx').onclick=closeMenu;
 const sl=load('look');
 if(sl){try{applyLook(me,JSON.parse(sl));}catch(e){}}
 
+// ---------- menu flutuante (perfil, quartos, inventário, amigos) ----------
+const dpanel=$('dpanel');
+let dtab=null,friends=[];
+try{friends=JSON.parse(load('friends')||'[]').filter(x=>typeof x==='string').map(x=>x.slice(0,14)).slice(0,50);}catch(e){friends=[];}
+const saveFriends=()=>store('friends',JSON.stringify(friends));
+const el=(t,txt,cls)=>{const n=document.createElement(t);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;return n;};
+const onlineNames=()=>Object.values(remotes).filter(r=>r.name).map(r=>r.name);
+function closeDock(){dtab=null;dpanel.hidden=true;document.querySelectorAll('#dock [data-d]').forEach(b=>b.classList.remove('on'));}
+function dock(t){
+ if(t==='inv'){
+  closeDock();
+  if(!menu.hidden&&mtab==='inv'){closeMenu();return;}
+  openMenu();mtab='inv';renderMenu();
+  return;
+ }
+ if(!menu.hidden)closeMenu();
+ if(dtab===t){closeDock();return;}
+ dtab=t;dpanel.hidden=false;
+ document.querySelectorAll('#dock [data-d]').forEach(b=>b.classList.toggle('on',b.dataset.d===t));
+ renderDock();
+}
+function row(k,v){const r=el('div',null,'prow');r.append(el('span',k,'pk'),el('span',v));return r;}
+function renderDock(){
+ dpanel.textContent='';
+ if(dtab==='perfil')renderPerfil();else if(dtab==='quartos')renderQuartos();else if(dtab==='amigos')renderAmigos();
+}
+function renderPerfil(){
+ dpanel.append(el('h2','Perfil'));
+ const c=el('canvas');c.width=90;c.height=112;c.className='pv';dpanel.appendChild(c);
+ avatar(Object.assign({},me,{path:[],fx:1,fy:1}),c.getContext('2d'),{x:45,y:100});
+ dpanel.append(el('div',me.name,'pn'));
+ const t0=me.t0||Date.now(),eq=[me.head&&ITEMS[me.head].n,me.face&&ITEMS[me.face].n].filter(Boolean).join(', ')||'nenhum';
+ dpanel.append(row('Entrou',fmtT(t0)),row('Tempo no quarto',fmtD(Date.now()-t0)),row('Mensagens enviadas',String(me.sid)),row('Itens equipados',eq),row('Amigos',String(friends.length)));
+ const b=el('button','🎨 Editar visual','dbtn');
+ b.onclick=()=>{closeDock();openMenu();mtab='look';renderMenu();};
+ dpanel.appendChild(b);
+}
+function renderQuartos(){
+ dpanel.append(el('h2','Quartos'));
+ const names=[me.name].concat(onlineNames()),n=names.length;
+ const card=el('div',null,'room on');
+ card.append(el('b','Quarto principal'),el('div',n+' jogador'+(n===1?'':'es')+' agora'+(room?'':' (modo solo)'),'pk'),el('div',names.join(', '),'pk'));
+ const soon=el('div',null,'room soon');
+ soon.append(el('b','Mais quartos'),el('div','Em breve: criar e visitar outros quartos.','pk'));
+ dpanel.append(card,soon);
+}
+function renderAmigos(){
+ dpanel.append(el('h2','Amigos'));
+ const low=x=>x.toLowerCase(),online=new Set(onlineNames().map(low));
+ const addF=name=>{
+  name=name.trim().slice(0,14);
+  if(name.length<2||low(name)===low(me.name)||friends.length>=50||friends.some(f=>low(f)===low(name)))return;
+  friends.push(name);saveFriends();renderDock();
+ };
+ const form=el('div',null,'frow'),inpF=el('input'),add=el('button','Adicionar','dbtn s');
+ inpF.placeholder='Apelido do amigo';inpF.maxLength=14;
+ add.onclick=()=>addF(inpF.value);inpF.onkeydown=e=>{if(e.key==='Enter')addF(inpF.value);};
+ form.append(inpF,add);dpanel.appendChild(form);
+ dpanel.append(el('div','Meus amigos ('+friends.length+')','ml'));
+ if(!friends.length)dpanel.append(el('div','Nenhum amigo ainda.','pk'));
+ friends.forEach(f=>{
+  const r=el('div',null,'prow'),x=el('button','✕','xb');
+  x.setAttribute('aria-label','Remover '+f);
+  x.onclick=()=>{friends=friends.filter(y=>y!==f);saveFriends();renderDock();};
+  r.append(el('span',(online.has(low(f))?'🟢 ':'⚪ ')+f),x);dpanel.appendChild(r);
+ });
+ const others=[...new Set(onlineNames())].filter(n=>!friends.some(f=>low(f)===low(n)));
+ if(others.length){
+  dpanel.append(el('div','Online agora','ml'));
+  others.forEach(n=>{
+   const r=el('div',null,'prow'),a=el('button','+ Adicionar','xb');
+   a.onclick=()=>addF(n);r.append(el('span','🟢 '+n),a);dpanel.appendChild(r);
+  });
+ }
+}
+document.querySelectorAll('#dock [data-d]').forEach(b=>{b.onclick=()=>dock(b.dataset.d);});
+setInterval(()=>{if(dtab&&!dpanel.contains(document.activeElement))renderDock();},2000);
+
 // ---------- login ----------
 let chosen=COLORS[0];
 function pick(c){chosen=c;[...$('colors').children].forEach((b,i)=>b.classList.toggle('on',COLORS[i]===c));}
@@ -487,7 +586,7 @@ function enter(){
  me.t0=Date.now();me.ss=crypto.randomUUID();me.seg=crypto.randomUUID();logJoin(me.ss,n,me.t0);dbEnter();loadHistory();me.r++;if(room)room.join();push();status();
 }
 function leave(){
- logLeave(me.ss);dbLeave();closeMenu();if(room)room.leave();
+ logLeave(me.ss);dbLeave();closeMenu();closeDock();if(room)room.leave();
  inGame=false;$('game').hidden=true;$('login').hidden=false;$('nick').focus();
 }
 $('enter').onclick=enter;$('out').onclick=leave;
