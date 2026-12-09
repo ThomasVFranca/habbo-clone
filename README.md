@@ -7,6 +7,7 @@ Jogo 2D isométrico multijogador (estilo Habbo Hotel). Site estático em um úni
 index.html                                        o jogo
 supabase/config.toml                              configuração mínima do Supabase
 supabase/migrations/20261205120000_historico.sql  tabelas do histórico (entradas e chat)
+supabase/migrations/20261206120000_mensagens_160.sql  aumenta o limite das mensagens para 160 caracteres
 ```
 
 ## 1. Criar as tabelas do histórico (uma vez)
@@ -24,7 +25,9 @@ npx supabase db push
 ```
 O `SEU_PROJECT_REF` é o trecho da Project URL antes de `.supabase.co`.
 
-O SQL pode ser executado mais de uma vez sem dar erro.
+Depois rode também `supabase/migrations/20261206120000_mensagens_160.sql` do mesmo jeito. Sem ele, mensagens com mais de 60 caracteres aparecem no jogo mas não são salvas no histórico.
+
+Os SQLs podem ser executados mais de uma vez sem dar erro.
 
 ## 2. Ligar ao GitHub
 ```
