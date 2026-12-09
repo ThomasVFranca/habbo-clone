@@ -231,7 +231,7 @@ function onState(q){
  const r=remotes[q.id]||(remotes[q.id]=newRemote());
  if(r.fresh){r.px=r.x=cl(q.x,4);r.py=r.y=cl(q.y,4);r.fresh=false;}
  applyLook(r,q.l);
- r.sit=typeof q.z==='string'?q.z.slice(0,90):null;
+ {const nz=typeof q.z==='string'?q.z.slice(0,90):null;if(r.sit&&!nz){const of=fById(r.sit);if(isBed(of)){const fr=fFront(of);r.px=fr.x;r.py=fr.y;}}r.sit=nz;}
  if(q.e==='wave'){if(r.emo!=='wave'){r.emo='wave';r.emoUntil=performance.now()+2500;}}
  else if(q.e==='dance')r.emo='dance';
  else if(r.emo==='dance')r.emo=null;
@@ -300,8 +300,8 @@ function bfs(a,b){
   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
    if(!dx&&!dy)continue;
    const nx=c.x+dx,ny=c.y+dy;
-   if(nx<0||ny<0||nx>=N||ny>=N||blocked.has(k(nx,ny))||(k(nx,ny) in prev))continue;
-   if(dx&&dy&&(blocked.has(k(c.x+dx,c.y))||blocked.has(k(c.x,c.y+dy))))continue;
+   if(nx<0||ny<0||nx>=N||ny>=N||(isBlk(nx,ny)&&!(nx===b.x&&ny===b.y))||(k(nx,ny) in prev))continue;
+   if(dx&&dy&&(isBlk(c.x+dx,c.y)||isBlk(c.x,c.y+dy)))continue;
    prev[k(nx,ny)]=c;q.push({x:nx,y:ny});
   }
  }
@@ -321,10 +321,11 @@ cv.addEventListener('pointermove',e=>{hover=tileAt(e)});
 cv.addEventListener('pointerleave',()=>{hover=null});
 cv.addEventListener('pointerdown',e=>{
  if(placing){placeAt(tileAt(e));return;}
- if(hitMe(e)){closeFMenu();if(me.sit){me.sit=null;push();return;}menu.hidden?openMenu():closeMenu();return;}
+ if(hitMe(e)){closeFMenu();if(me.sit){standUp();push();return;}menu.hidden?openMenu():closeMenu();return;}
  closeFMenu();if(!menu.hidden)closeMenu();if(dtab)closeDock();
  const t=tileAt(e);if(!t||blocked.has(t.x+','+t.y))return;
- const fu=furniAt(t.x,t.y);if(fu){if(fu.id===me.sit){me.sit=null;push();return;}openFMenu(fu);return;}
+ const fu=furniAt(t.x,t.y);if(fu){if(fu.id===me.sit){standUp();push();return;}openFMenu(fu);return;}
+ if(me.sit)standUp();
  const moving=me.path.length>0;
  const start=moving?me.path[0]:{x:Math.round(me.px),y:Math.round(me.py)};
  const p=bfs(start,t);
@@ -377,8 +378,37 @@ function hairFront(g,st,c,x,hy,back,side,ds,o){
  g.fill();
  if(st===1){g.beginPath();g.ellipse(x+(side?ds*3:o),hy-14,6,4,0,0,7);g.fill();}
 }
+function nameTag(g,p,x,y){
+ g.font='bold 12px system-ui,sans-serif';g.textAlign='center';g.lineWidth=3;g.strokeStyle='rgba(0,0,0,.6)';
+ g.strokeText(p.name,x,y+16);g.fillStyle=p===me?'#ffe08a':'#fff';g.fillText(p.name,x,y+16);g.textAlign='start';
+}
+// personagem deitado de costas sobre a cama, alinhado ao eixo isométrico da cama
+function lieDraw(g,p,f,x,y){
+ const[dx,dy]=DIRS[f.d],t=performance.now();
+ let fx=(dx-dy)*32,fy=(dx+dy)*16;const L=Math.hypot(fx,fy);fx/=L;fy/=L;
+ const ex=x,ey=y-15,skin=SKINS[p.skin]||SKINS[0],hc=HAIRS[p.hair]||HAIRS[0],st=p.style|0;
+ g.save();g.transform(fx,fy,0,-1,ex,ey);
+ if(st===4||st===9){g.fillStyle=hc;g.beginPath();g.arc(-27,9,12.5,0,7);g.fill();}
+ else if(st===5||st===6||st===8){g.fillStyle=hc;g.fillRect(-42,0,15,13);}
+ g.fillStyle='#2f3a66';g.fillRect(4,0,28,7);
+ g.fillStyle=p.color;g.fillRect(-18,0,23,12);
+ g.fillStyle='rgba(0,0,0,.18)';g.fillRect(-14,0,17,5);
+ g.fillStyle=skin;g.beginPath();g.arc(3,2.5,2.6,0,7);g.fill();
+ g.beginPath();g.arc(-27,9,9,0,7);g.fill();
+ g.fillStyle=hc;g.beginPath();g.arc(-27,9,9.6,Math.PI/2,Math.PI*1.5);g.fill();
+ g.restore();
+ const hx=ex-fx*27,hy=ey-fy*27-9;
+ let qx=(-dy-dx)*32,qy=(dx-dy)*16;const Q=Math.hypot(qx,qy);qx/=Q;qy/=Q;
+ g.fillStyle='#222';
+ [-1,1].forEach(q=>g.fillRect(hx+qx*3.2*q+fx*3-1,hy+qy*3.2*q+fy*3-1,2,3));
+ g.fillStyle='#4a5a85';g.textAlign='center';
+ g.font='bold 11px system-ui,sans-serif';g.fillText('z',hx+12,hy-12+Math.sin(t/400)*2);
+ g.font='bold 8px system-ui,sans-serif';g.fillText('z',hx+19,hy-21+Math.sin(t/400+1)*2);
+ g.textAlign='start';
+}
 function avatar(p,g=ctx,at){
  const t=performance.now(),x0=at?at.x:sx(p.px,p.py),y=at?at.y:sy(p.px,p.py)+TH/2,sit=!!p.sit&&!at,emo=at?null:p.emo,dance=emo==='dance';
+ if(sit&&sitKind(p)==='bed'){lieDraw(g,p,fById(p.sit),x0,y);nameTag(g,p,x0,y+10);return;}
  const moving=!at&&!sit&&!dance&&p.path.length>0;
  const bob=dance?-Math.abs(Math.sin(t/140))*4:moving?Math.sin(t/90)*2:0,sw=dance?Math.sin(t/140)*5:moving?Math.sin(t/90)*4:0;
  const x=x0+(dance?Math.sin(t/280)*3:0);
@@ -421,7 +451,7 @@ function avatar(p,g=ctx,at){
  }else if(p.head==='crown'){
   g.fillStyle='#e0b43f';g.beginPath();g.moveTo(x-9,hy-7);g.lineTo(x-9,hy-17);g.lineTo(x-4.5,hy-12);g.lineTo(x,hy-18);g.lineTo(x+4.5,hy-12);g.lineTo(x+9,hy-17);g.lineTo(x+9,hy-7);g.closePath();g.fill();
  }
- if(!at){g.font='bold 12px system-ui,sans-serif';g.textAlign='center';g.lineWidth=3;g.strokeStyle='rgba(0,0,0,.6)';g.strokeText(p.name,x0,y+16);g.fillStyle=p===me?'#ffe08a':'#fff';g.fillText(p.name,x0,y+16);g.textAlign='start';}
+ if(!at)nameTag(g,p,x0,y);
 }
 const sayTime=t=>Math.min(12000,5000+String(t).length*50);
 function wrapText(text,maxW){
@@ -441,7 +471,7 @@ function wrapText(text,maxW){
 }
 function bubble(p){
  if(!p.say||performance.now()>p.say.until){p.say=null;return;}
- const x=sx(p.px,p.py),y=sy(p.px,p.py)+TH/2-(p.sit?60:68);
+ const x=sx(p.px,p.py),y=sy(p.px,p.py)+TH/2-(p.sit?(sitKind(p)==='bed'?44:60):68);
  ctx.font='13px system-ui,sans-serif';
  const lines=wrapText(p.say.text,250);
  const w=Math.min(266,Math.max(...lines.map(q=>ctx.measureText(q).width))+16),h=lines.length*16+10;
@@ -471,10 +501,10 @@ function draw(){
  poly([[sx(0,0),sy(0,0)],[sx(0,N),sy(0,N)],[sx(0,N),sy(0,N)-WALL],[sx(0,0),sy(0,0)-WALL]],'#98a5d4');
  for(let i=0;i<N;i++)for(let j=0;j<N;j++)diamond(i,j,(i+j)%2?'#e9d9b0':'#dfcc9c','rgba(0,0,0,.12)');
  if(mark)diamond(mark.x,mark.y,'rgba(255,255,255,.35)');
- if(placing&&hover)diamond(hover.x,hover.y,canPlace(hover.x,hover.y)?'rgba(80,200,120,.4)':'rgba(220,70,60,.4)');
+ if(placing&&hover){const okp=canPlace(hover.x,hover.y);tilesOf({t:placing.t,d:placing.d,x:hover.x,y:hover.y}).forEach(([a,b])=>{if(inGrid(a,b))diamond(a,b,okp?'rgba(80,200,120,.4)':'rgba(220,70,60,.4)');});}
  if(hover&&!blocked.has(hover.x+','+hover.y))diamond(hover.x,hover.y,null,'#ffffff');
  const players=[me].concat(Object.values(remotes).filter(r=>r.name));
- const items=furn.map(f=>({d:f.x+f.y,f})).concat(players.map(p=>({d:p.px+p.py+.01,p}))).concat(furni.flatMap(c=>[{d:c.x+c.y,c,part:'base'},{d:c.x+c.y+.02,c,part:'front'}])).sort((a,b)=>a.d-b.d);
+ const items=furn.map(f=>({d:f.x+f.y,f})).concat(players.map(p=>({d:p.px+p.py+.01,p}))).concat(furni.flatMap(c=>[{d:fdepth(c),c,part:'base'},{d:fdepth(c)+.02,c,part:'front'}])).sort((a,b)=>a.d-b.d);
  items.forEach(o=>o.p?avatar(o.p):o.c?drawChair(ctx,o.c,o.part):box(o.f.x,o.f.y,o.f.h,o.f.c));
  if(placing&&hover){ctx.globalAlpha=canPlace(hover.x,hover.y)?.7:.3;const gh={t:placing.t,d:placing.d,x:hover.x,y:hover.y};drawChair(ctx,gh,'base');drawChair(ctx,gh,'front');ctx.globalAlpha=1;}
  players.forEach(bubble);
@@ -511,20 +541,43 @@ addEventListener('pagehide',e=>{
 const FURNI={
  chair1:{n:'Cadeira de madeira',seat:['#c58b4e','#9a6a35','#80552a'],back:'#8f6035',bh:22},
  chair2:{n:'Poltrona vermelha',seat:['#d9534a','#b03a32','#8f2d27'],back:'#962d22',bh:30},
- bed:{n:'Cama de solteiro',kind:'bed',base:['#f2f2f2','#c9ccd6','#aeb2c0'],blanket:'#4a78c8',pillow:'#ffffff',back:'#7a5230',bh:14}
+ bed:{n:'Cama de solteiro',kind:'bed',base:['#f2f2f2','#c9ccd6','#aeb2c0'],blanket:'#4a78c8',pillow:'#ffffff',back:'#7a5230',bh:24}
 };
 const DIRS=[[1,0],[0,1],[-1,0],[0,-1]];
 const OWN={chair1:1,chair2:1,bed:1};
 const menu=$('menu'),fmenu=$('fmenu');
 let furni=[],placing=null;
 const fById=id=>furni.find(f=>f.id===id);
-const furniAt=(x,y)=>furni.find(f=>f.x===x&&f.y===y);
+const furniAt=(x,y)=>furni.find(f=>tilesOf(f).some(([a,b])=>a===x&&b===y));
 const mineF=()=>furni.filter(f=>f.o===me.ss);
 const avail=t=>OWN[t]-mineF().filter(f=>f.t===t).length;
 const inGrid=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<N&&y<N;
-const freeTile=(x,y)=>inGrid(x,y)&&!blocked.has(x+','+y)&&!furniAt(x,y);
 const allPlayers=()=>[me].concat(Object.values(remotes).filter(r=>r.name));
-function canPlace(x,y){return freeTile(x,y)&&!allPlayers().some(p=>Math.round(p.px)===x&&Math.round(p.py)===y);}
+const isBed=f=>!!f&&!!FURNI[f.t]&&FURNI[f.t].kind==='bed';
+function tilesOf(f){return isBed(f)?[[f.x,f.y],[f.x+DIRS[f.d][0],f.y+DIRS[f.d][1]]]:[[f.x,f.y]];}
+function fits(t,d,x,y,ignoreId,skipAv){
+ return tilesOf({t,d,x,y}).every(([a,b])=>inGrid(a,b)&&!blocked.has(a+','+b)
+  &&!furni.some(f=>f.id!==ignoreId&&tilesOf(f).some(([u,v])=>u===a&&v===b))
+  &&(skipAv||!allPlayers().some(p=>Math.round(p.px)===a&&Math.round(p.py)===b)));
+}
+const canPlace=(x,y)=>!!placing&&fits(placing.t,placing.d,x,y,null,false);
+const bedTile=(x,y)=>furni.some(f=>isBed(f)&&tilesOf(f).some(([a,b])=>a===x&&b===y));
+const isBlk=(x,y)=>blocked.has(x+','+y)||bedTile(x,y);
+const fCenter=f=>isBed(f)?[f.x+DIRS[f.d][0]/2,f.y+DIRS[f.d][1]/2]:[f.x,f.y];
+function fFront(f){const t=tilesOf(f).reduce((m,q)=>q[0]+q[1]>m[0]+m[1]?q:m);return{x:t[0],y:t[1]};}
+const fdepth=f=>f.x+f.y+(isBed(f)?(DIRS[f.d][0]+DIRS[f.d][1])/2:0);
+const sitKind=p=>{const f=p.sit&&fById(p.sit);return f?(FURNI[f.t].kind||'chair'):null;};
+function standUp(){
+ const f=me.sit&&fById(me.sit);
+ me.sit=null;
+ if(isBed(f)){const fr=fFront(f);me.px=fr.x;me.py=fr.y;}
+}
+function rotateF(f){
+ for(let k=1;k<4;k++){
+  const nd=(f.d+k)%4;
+  if(fits(f.t,nd,f.x,f.y,f.id,true)){f.d=nd;fsend({op:'rot',id:f.id,d:nd});return;}
+ }
+}
 function fsend(m){if(room)room.sendF(Object.assign({s:me.ss},m));}
 
 // desenho dos móveis (cadeiras e cama): "base" vai antes do avatar e "front" depois
@@ -544,22 +597,25 @@ function chairAt(g,t,d,cx,cy,part){
  }else if(!behind)back();
 }
 function bedAt(g,T,d,cx,cy,part){
- const W=30,h=15,H=14,ty=cy-h-H,behind=d<2;
- const P=(i,j)=>[cx+(i-j)*W,ty+(i+j)*h];
+ // cama de 2 quadrados: o quadrado-âncora é a cabeceira e os pés apontam na direção d
+ const H=14,ox=cx,oy=cy-TH/2-H;
+ const P=(i,j)=>[ox+(i-j)*32,oy+(i+j)*16];
  const M=(t,s)=>d===0?P(t,s):d===1?P(s,t):d===2?P(1-t,s):P(s,1-t);
- const fill=(pts,col)=>{g.fillStyle=col;g.beginPath();pts.forEach((p,n)=>n?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fill();};
+ const fill=(pts,col)=>{g.fillStyle=col;g.beginPath();pts.forEach((q,n)=>n?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();g.fill();};
  const quad=(t0,t1,s0,s1,col)=>fill([M(t0,s0),M(t0,s1),M(t1,s1),M(t1,s0)],col);
- const head=()=>{const a=M(0,0),b=M(0,1);fill([a,b,[b[0],b[1]-T.bh],[a[0],a[1]-T.bh]],T.back);};
- if(part==='base'){
-  g.fillStyle='rgba(0,0,0,.2)';g.beginPath();g.ellipse(cx,cy,W,h,0,0,7);g.fill();
-  if(behind)head();
-  const L=P(0,1),B=P(1,1),R=P(1,0);
-  fill([L,B,[B[0],B[1]+H],[L[0],L[1]+H]],T.base[1]);
-  fill([R,B,[B[0],B[1]+H],[R[0],R[1]+H]],T.base[2]);
-  quad(0,1,0,1,T.base[0]);
-  quad(.06,.3,.12,.88,T.pillow);
-  quad(.4,1,0,1,T.blanket);
- }else if(!behind)head();
+ if(part!=='base')return;
+ const c=[M(.03,.06),M(.03,.94),M(1.97,.94),M(1.97,.06)];
+ fill(c.map(q=>[q[0],q[1]+H]),'rgba(0,0,0,.18)');
+ if(d<2){const a=M(.03,.06),b=M(.03,.94);fill([a,b,[b[0],b[1]-T.bh],[a[0],a[1]-T.bh]],T.back);}
+ let bi=0,li=0,ri=0;
+ c.forEach((q,i)=>{if(q[1]>c[bi][1])bi=i;if(q[0]<c[li][0])li=i;if(q[0]>c[ri][0])ri=i;});
+ const B=c[bi],L=c[li],R=c[ri];
+ fill([L,B,[B[0],B[1]+H],[L[0],L[1]+H]],T.base[1]);
+ fill([R,B,[B[0],B[1]+H],[R[0],R[1]+H]],T.base[2]);
+ fill(c,T.base[0]);
+ quad(.12,.72,.14,.86,T.pillow);
+ quad(.95,1.97,.06,.94,T.blanket);
+ quad(.95,1.07,.06,.94,'#6c93dc');
 }
 const drawChair=(g,f,part)=>chairAt(g,f.t,f.d,sx(f.x,f.y),sy(f.x,f.y)+TH/2,part);
 
@@ -567,13 +623,13 @@ const drawChair=(g,f,part)=>chairAt(g,f.t,f.d,sx(f.x,f.y),sy(f.x,f.y)+TH/2,part)
 function validF(f,s){
  return f&&typeof f.id==='string'&&f.id.length<=90&&typeof f.t==='string'&&Object.prototype.hasOwnProperty.call(FURNI,f.t)&&inGrid(f.x,f.y)&&Number.isInteger(f.d)&&f.d>=0&&f.d<4&&f.o===s;
 }
-function addRemoteF(f,s){if(validF(f,s)&&!fById(f.id)&&freeTile(f.x,f.y))furni.push({id:f.id,t:f.t,x:f.x,y:f.y,d:f.d,o:f.o});}
+function addRemoteF(f,s){if(validF(f,s)&&!fById(f.id)&&fits(f.t,f.d,f.x,f.y,null,true))furni.push({id:f.id,t:f.t,x:f.x,y:f.y,d:f.d,o:f.o});}
 function onFurni(q){
  if(!q||typeof q.s!=='string'||q.s===me.ss)return;
  if(q.op==='add')addRemoteF(q.f,q.s);
  else if(q.op==='full'&&Array.isArray(q.items))q.items.slice(0,20).forEach(f=>addRemoteF(f,q.s));
  else if(q.op==='del'){const f=fById(q.id);if(f&&f.o===q.s)furni=furni.filter(x=>x!==f);}
- else if(q.op==='rot'){const f=fById(q.id);if(f&&f.o===q.s&&Number.isInteger(q.d)&&q.d>=0&&q.d<4)f.d=q.d;}
+ else if(q.op==='rot'){const f=fById(q.id);if(f&&f.o===q.s&&Number.isInteger(q.d)&&q.d>=0&&q.d<4&&fits(f.t,q.d,f.x,f.y,f.id,true))f.d=q.d;}
  else if(q.op==='clear')furni=furni.filter(f=>f.o!==q.s);
 }
 
@@ -599,16 +655,17 @@ function pickUp(f){
 function sitDown(){
  const f=me.want&&fById(me.want);me.want=null;
  if(!f||Object.values(remotes).some(r=>r.sit===f.id))return;
- me.sit=f.id;me.emo=null;me.px=f.x;me.py=f.y;
+ me.sit=f.id;me.emo=null;const c=fCenter(f);me.px=c[0];me.py=c[1];
 }
 function doSit(f){
  closeFMenu();
  if(Object.values(remotes).some(r=>r.sit===f.id))return;
+ if(me.sit)standUp();
  const moving=me.path.length>0,start=moving?me.path[0]:{x:Math.round(me.px),y:Math.round(me.py)};
- const p=bfs(start,{x:f.x,y:f.y});
+ const tg=fFront(f),p=bfs(start,tg);
  if(!p)return;
  me.sit=null;me.emo=null;me.want=f.id;
- me.path=(moving?[me.path[0]]:[]).concat(p);mark={x:f.x,y:f.y};
+ me.path=(moving?[me.path[0]]:[]).concat(p);mark={x:tg.x,y:tg.y};
  if(!me.path.length)sitDown();
  me.r++;push();
 }
@@ -616,7 +673,7 @@ function applySit(p){
  if(!p.sit)return;
  const f=fById(p.sit);
  if(!f){p.sit=null;return;}
- if(!p.path.length){p.px=f.x;p.py=f.y;p.fx=DIRS[f.d][0];p.fy=DIRS[f.d][1];}
+ if(!p.path.length){const c=fCenter(f);p.px=c[0];p.py=c[1];p.fx=DIRS[f.d][0];p.fy=DIRS[f.d][1];}
 }
 function closeFMenu(){fmenu.hidden=true;}
 function openFMenu(f){
@@ -624,9 +681,9 @@ function openFMenu(f){
  fmenu.append(el('b',FURNI[f.t].n));
  const add=(txt,fn)=>{const b=el('button',txt);b.onclick=fn;fmenu.appendChild(b);};
  if(Object.values(remotes).some(r=>r.sit===f.id))fmenu.append(el('div','Ocupada','pk'));
- else add('🪑 Sentar',()=>doSit(f));
+ else add(isBed(f)?'🛏 Deitar':'🪑 Sentar',()=>doSit(f));
  if(f.o===me.ss){
-  add('🔄 Girar',()=>{f.d=(f.d+1)%4;fsend({op:'rot',id:f.id,d:f.d});closeFMenu();});
+  add('🔄 Girar',()=>{rotateF(f);closeFMenu();});
   add('📦 Recolher',()=>{pickUp(f);closeFMenu();});
  }
  const r=cv.getBoundingClientRect(),k=r.width/cv.width,x=sx(f.x,f.y)*k,y=(sy(f.x,f.y)+TH/2)*k;
@@ -710,7 +767,9 @@ function renderInv(c){
  const grid=el('div',null,'fgrid');
  Object.keys(FURNI).forEach(t=>{
   const card=el('div',null,'fcard'),cc=el('canvas'),a=avail(t),b=el('button','Colocar','dbtn');
-  cc.width=90;cc.height=76;const g=cc.getContext('2d');chairAt(g,t,0,45,50,'base');chairAt(g,t,0,45,50,'front');
+  cc.width=90;cc.height=76;const g=cc.getContext('2d');
+  if(FURNI[t].kind==='bed'){g.save();g.scale(.56,.56);chairAt(g,t,0,36/.56,52/.56,'base');g.restore();}
+  else{chairAt(g,t,0,45,50,'base');chairAt(g,t,0,45,50,'front');}
   b.disabled=a<=0;b.onclick=()=>startPlace(t);
   card.append(cc,el('b',FURNI[t].n),el('div',a+' de '+OWN[t]+' disponível','pk'),b);grid.appendChild(card);
  });
@@ -767,7 +826,7 @@ function openMenu(){
 }
 function hitMe(e){
  const r=cv.getBoundingClientRect(),s=cv.width/r.width,px=(e.clientX-r.left)*s,py=(e.clientY-r.top)*s,x=sx(me.px,me.py),y=sy(me.px,me.py)+TH/2;
- return Math.abs(px-x)<=16&&py>=y-66&&py<=y+8;
+ return sitKind(me)==='bed'?(Math.abs(px-x)<=44&&py>=y-44&&py<=y+12):(Math.abs(px-x)<=16&&py>=y-66&&py<=y+8);
 }
 menu.querySelectorAll('[data-t]').forEach(b=>{b.onclick=()=>openWin(b.dataset.t);});
 $('mx').onclick=closeMenu;
@@ -775,7 +834,7 @@ $('m-wave').onclick=()=>{closeMenu();me.emo='wave';me.emoUntil=performance.now()
 $('m-dance').onclick=()=>{
  closeMenu();
  if(me.emo==='dance'){me.emo=null;}
- else{me.sit=null;me.want=null;me.emo='dance';}
+ else{standUp();me.want=null;me.emo='dance';}
  push();
 };
 const sl=load('look');
