@@ -329,6 +329,10 @@ cv.addEventListener('pointermove',e=>{hover=tileAt(e);hoverWall=wallAt(e);});
 cv.addEventListener('pointerleave',()=>{hover=null;hoverWall=null;});
 cv.addEventListener('pointerdown',e=>{
  if(e.button>0)return;
+ if(e.ctrlKey&&!placing){
+  const t0=tileAt(e),w0=wallAt(e),f0=(t0&&furniAt(t0.x,t0.y))||(w0&&wallItemAt(w0.w,w0.u));
+  if(f0){closeFMenu();if(f0.o===me.ss)pickUp(f0);return;}
+ }
  if(placing){if(isWallT(placing.t))placeWall(wallAt(e));else placeAt(tileAt(e));return;}
  if(e.altKey){const t0=tileAt(e),w0=wallAt(e),f0=(t0&&furniAt(t0.x,t0.y))||(w0&&wallItemAt(w0.w,w0.u));if(f0&&f0.o===me.ss){startMove(f0,true);try{cv.setPointerCapture(e.pointerId);}catch(_){}return;}}
  if(hitMe(e)){closeFMenu();if(me.sit){standUp();push();return;}menu.hidden?openMenu():closeMenu();return;}
@@ -1292,6 +1296,7 @@ cv.addEventListener('pointerup',e=>{if(pend){const p=pend;cancelPend();actOn(p.f
 cv.addEventListener('pointercancel',cancelPend);
 cv.addEventListener('contextmenu',e=>{
  e.preventDefault();cancelPend();
+ if(e.ctrlKey)return;
  const t=tileAt(e),f=t&&furniAt(t.x,t.y),wl=!t&&wallAt(e),fw=wl&&wallItemAt(wl.w,wl.u);
  if(f||fw)openFMenu(f||fw);
 });
